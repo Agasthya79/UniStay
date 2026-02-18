@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
-
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'LoginPage.dart';
- // Import the login page to navigate back
 
 class SignupPage extends StatefulWidget {
   const SignupPage({super.key});
@@ -13,37 +12,73 @@ class SignupPage extends StatefulWidget {
 
 class _SignupPageState extends State<SignupPage> {
   final _formKey = GlobalKey<FormState>();
+
+  // Controllers for input
   final TextEditingController _firstNameController = TextEditingController();
   final TextEditingController _lastNameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
 
-  // State variable to toggle password visibility
   bool _isPasswordVisible = false;
+  bool _isLoading = false;
 
-  // Define some custom colors based on the login page's theme
+  // Theme Colors
   static const Color _cardBackgroundColor = Color(0xFF2A2A2A);
-  static const Color _signupButtonColor = Color(0xFF8A2BE2); // Purple
+  static const Color _signupButtonColor = Color(0xFF8A2BE2);
   static const Color _borderColor = Color(0xFF4A4A4A);
 
-  void _signup() {
-    if (_formKey.currentState!.validate()) {
-      // Perform sign-up logic here
-      String firstName = _firstNameController.text;
-      String lastName = _lastNameController.text;
-      String email = _emailController.text;
-      String password = _passwordController.text;
+  // --- SUPABASE SIGNUP LOGIC ---
+  Future<void> _handleSignup() async {
+    if (!_formKey.currentState!.validate()) return;
 
-      print('First Name: $firstName, Last Name: $lastName, Email: $email, Password: $password');
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Sign up successful!')),
+    setState(() => _isLoading = true);
+
+    final String fullName = "${_firstNameController.text.trim()} ${_lastNameController.text.trim()}";
+    final String email = _emailController.text.trim();
+    final String password = _passwordController.text.trim();
+
+    try {
+      // Create user in Supabase Auth
+      final AuthResponse res = await Supabase.instance.client.auth.signUp(
+        email: email,
+        password: password,
+        data: {'full_name': fullName}, // Store name in user metadata
       );
 
-      // Navigate back to the login page after successful sign-up
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => const LoginPage()),
-      );
+
+
+      if (res.user != null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Registration Successful!'), // Updated message
+              backgroundColor: Colors.green,
+            ),
+          );
+
+          // Now you can go straight to the LandingPage or LoginPage
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (context) => const LoginPage()),
+          );
+        }
+      }
+    } on AuthException catch (error) {
+      // Handle Supabase specific errors (e.g., User already exists)
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.message), backgroundColor: Colors.red),
+        );
+      }
+    } catch (error) {
+      // Handle generic errors
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('An unexpected error occurred'), backgroundColor: Colors.red),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -86,38 +121,26 @@ class _SignupPageState extends State<SignupPage> {
                   ),
                   const SizedBox(height: 16.0),
                   const Text(
-                    'Create an Account',
-                    style: TextStyle(
-                      fontSize: 32,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
+                    'Create Account',
+                    style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.white),
                   ),
                   const SizedBox(height: 8.0),
                   RichText(
                     text: TextSpan(
-                      text: 'Already have an account? ',
-                      style: TextStyle(fontSize: 16, color: Colors.grey[400]),
-                      children: <TextSpan>[
+                      text: 'Already a member? ',
+                      style: TextStyle(color: Colors.grey[400]),
+                      children: [
                         TextSpan(
-                          text: 'Log in here',
-                          style: TextStyle(
-                            fontSize: 16,
-                            color: _signupButtonColor,
-                            fontWeight: FontWeight.bold,
-                          ),
-                          recognizer: TapGestureRecognizer()
-                            ..onTap = () {
-                              // Navigate back to the login page
-                              Navigator.pop(context);
-                            },
+                          text: 'Log in',
+                          style: const TextStyle(color: _signupButtonColor, fontWeight: FontWeight.bold),
+                          recognizer: TapGestureRecognizer()..onTap = () => Navigator.pop(context),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 30.0),
+                  const SizedBox(height: 25.0),
 
-                  // First Name and Last Name fields
+                  // Name Fields
                   Row(
                     children: [
                       Expanded(
@@ -125,51 +148,32 @@ class _SignupPageState extends State<SignupPage> {
                           controller: _firstNameController,
                           style: const TextStyle(color: Colors.white),
                           decoration: _inputDecoration('First Name', Icons.person),
-                          validator: (value) {
-                            if (value == null || value.isEmpty) {
-                              return 'Enter your first name';
-                            }
-                            return null;
-                          },
+                          validator: (val) => val!.isEmpty ? 'Required' : null,
                         ),
                       ),
-                      const SizedBox(width: 16.0),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: TextFormField(
                           controller: _lastNameController,
                           style: const TextStyle(color: Colors.white),
                           decoration: _inputDecoration('Last Name', Icons.person),
-                          validator: (value) {
-                            if (value == null || value.isEmpty) {
-                              return 'Enter your last name';
-                            }
-                            return null;
-                          },
+                          validator: (val) => val!.isEmpty ? 'Required' : null,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16.0),
+                  const SizedBox(height: 15.0),
 
-                  // Email Text Field
+                  // Email Field
                   TextFormField(
                     controller: _emailController,
                     style: const TextStyle(color: Colors.white),
-                    keyboardType: TextInputType.emailAddress,
                     decoration: _inputDecoration('Email ID', Icons.email),
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return 'Please enter your email ID';
-                      }
-                      if (!RegExp(r'^[^@]+@[^@]+\.[^@]+').hasMatch(value)) {
-                        return 'Please enter a valid email ID';
-                      }
-                      return null;
-                    },
+                    validator: (val) => (val == null || !val.contains('@')) ? 'Enter valid email' : null,
                   ),
-                  const SizedBox(height: 16.0),
+                  const SizedBox(height: 15.0),
 
-                  // Password Text Field with visibility toggle
+                  // Password Field
                   TextFormField(
                     controller: _passwordController,
                     obscureText: !_isPasswordVisible,
@@ -177,45 +181,26 @@ class _SignupPageState extends State<SignupPage> {
                     decoration: _inputDecoration(
                       'Password',
                       Icons.lock,
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          _isPasswordVisible ? Icons.visibility : Icons.visibility_off,
-                          color: Colors.grey,
-                        ),
-                        onPressed: () {
-                          setState(() {
-                            _isPasswordVisible = !_isPasswordVisible;
-                          });
-                        },
+                      suffix: IconButton(
+                        icon: Icon(_isPasswordVisible ? Icons.visibility : Icons.visibility_off, color: Colors.grey),
+                        onPressed: () => setState(() => _isPasswordVisible = !_isPasswordVisible),
                       ),
                     ),
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return 'Please enter a password';
-                      }
-                      if (value.length < 6) {
-                        return 'Password must be at least 6 characters';
-                      }
-                      return null;
-                    },
+                    validator: (val) => val!.length < 6 ? 'Min 6 characters' : null,
                   ),
                   const SizedBox(height: 30.0),
 
-                  // Sign Up Button
+                  // Submit Button
                   ElevatedButton(
-                    onPressed: _signup,
+                    onPressed: _isLoading ? null : _handleSignup,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: _signupButtonColor,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10.0),
-                      ),
-                      padding: const EdgeInsets.symmetric(vertical: 16.0),
                       minimumSize: const Size(double.infinity, 50),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     ),
-                    child: const Text(
-                      'SIGN UP',
-                      style: TextStyle(fontSize: 18.0, color: Colors.white, fontWeight: FontWeight.bold),
-                    ),
+                    child: _isLoading
+                        ? const CircularProgressIndicator(color: Colors.white)
+                        : const Text('SIGN UP', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                   ),
                 ],
               ),
@@ -226,26 +211,16 @@ class _SignupPageState extends State<SignupPage> {
     );
   }
 
-  InputDecoration _inputDecoration(String hint, IconData icon, {Widget? suffixIcon}) {
+  InputDecoration _inputDecoration(String hint, IconData icon, {Widget? suffix}) {
     return InputDecoration(
       hintText: hint,
       hintStyle: TextStyle(color: Colors.grey[600]),
-      filled: true,
-      fillColor: Colors.black.withOpacity(0.3),
       prefixIcon: Icon(icon, color: Colors.grey),
-      suffixIcon: suffixIcon,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10.0),
-        borderSide: BorderSide.none,
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10.0),
-        borderSide: const BorderSide(color: _borderColor, width: 1.0),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10.0),
-        borderSide: const BorderSide(color: _signupButtonColor, width: 2.0),
-      ),
+      suffixIcon: suffix,
+      filled: true,
+      fillColor: Colors.black.withOpacity(0.2),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: _borderColor)),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: _signupButtonColor)),
     );
   }
 }

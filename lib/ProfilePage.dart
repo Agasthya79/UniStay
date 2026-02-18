@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:student_accommodation/EditProfileInformation.dart';
- // Correct import to match the class name
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'EditProfileInformation.dart';
+
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -10,48 +11,104 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  Map<String, String> _userData = {
-    'firstName': 'John',
-    'lastName': 'Doe',
-    'email': 'john.doe@example.com',
-    'phoneNumber': '123-456-7890',
-    'university': 'State University',
-    'major': 'Computer Science',
-    'studentStatus': 'Undergraduate',
-    'bio': 'I am a passionate student looking for on-campus accommodation.',
-    'profileImageUrl': 'https://placehold.co/120x120/1E3A34/FFFFFF?text=JD',
-  };
+  final _supabase = Supabase.instance.client;
+
+  late Map<String, String> _userData;
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUserProfile();
+  }
+
+  // REPLACE your current _loadUserProfile with this
+  Future<void> _loadUserProfile() async {
+    final user = _supabase.auth.currentUser;
+
+    if (user != null) {
+      try {
+        // 1. Fetch the LATEST data from your Supabase table
+        final response = await _supabase
+            .from('profiles')
+            .select()
+            .eq('id', user.id)
+            .maybeSingle();
+
+        setState(() {
+          if (response != null) {
+            // 2. Use the database values if they exist
+            _userData = {
+              'firstName': response['first_name'] ?? '',
+              'lastName': response['last_name'] ?? '',
+              'email': user.email ?? 'N/A',
+              'phoneNumber': response['phone'] ?? '',
+              'university': response['university'] ?? '',
+              'major': response['major'] ?? '',
+              'studentStatus': response['student_status'] ?? 'Active Student',
+              'bio': response['bio'] ?? 'UniStay User',
+              'profileImageUrl': 'https://placehold.co/120x120/1E3A34/FFFFFF?text=User',
+            };
+          } else {
+            // Fallback to metadata if no database record exists yet
+            _userData = {
+              'firstName': user.userMetadata?['full_name']?.split(' ').first ?? 'Student',
+              'lastName': user.userMetadata?['full_name']?.split(' ').last ?? '',
+              'email': user.email ?? 'N/A',
+              'phoneNumber': user.userMetadata?['phone'] ?? '',
+              'university': user.userMetadata?['university'] ?? '',
+              'major': user.userMetadata?['major'] ?? '',
+              'studentStatus': 'Active Student',
+              'bio': user.userMetadata?['bio'] ?? 'UniStay User',
+              'profileImageUrl': 'https://placehold.co/120x120/1E3A34/FFFFFF?text=User',
+            };
+          }
+          _isLoading = false;
+        });
+      } catch (e) {
+        debugPrint("Load Error: $e");
+        setState(() => _isLoading = false);
+      }
+    }
+  }
 
   void _updateProfileData(Map<String, String> updatedData) {
     setState(() {
-      _userData = updatedData;
+      _userData = updatedData; // This forces the UI to refresh with new data
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_isLoading) {
+      return const Scaffold(
+        backgroundColor: Colors.black,
+        body: Center(child: CircularProgressIndicator(color: Colors.white)),
+      );
+    }
+
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
-        title: const Text('Profile',style: TextStyle(color:Colors.white),),
+        title: const Text('Profile', style: TextStyle(color: Colors.white)),
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back,color: Colors.white),
-          onPressed: () {
-            Navigator.pop(context);
-          },
+          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          onPressed: () => Navigator.pop(context),
         ),
         actions: [
           TextButton(
             onPressed: () async {
+              // 1. PUSH to EditProfilePage and WAIT for the result
               final updatedData = await Navigator.push(
                 context,
                 MaterialPageRoute(
-                  // Pass the initial data to the EditProfilePage here
                   builder: (context) => EditProfilePage(initialData: _userData),
                 ),
               );
+
+              // 2. CATCH the data returned by Navigator.pop(context, updatedData)
               if (updatedData != null && updatedData is Map<String, String>) {
                 _updateProfileData(updatedData);
               }
@@ -74,20 +131,13 @@ class _ProfilePageState extends State<ProfilePage> {
             const SizedBox(height: 16),
             Text(
               '${_userData['firstName']} ${_userData['lastName']}',
-              style: const TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
-                color: Colors.white,
-              ),
+              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.white),
             ),
             const SizedBox(height: 4),
             Text(
               _userData['bio']!,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 14,
-                color: Colors.white70,
-              ),
+              style: const TextStyle(fontSize: 14, color: Colors.white70),
             ),
             const SizedBox(height: 32),
             _buildInfoCard(
@@ -112,25 +162,16 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
+  // (Keeping your _buildInfoCard and _buildInfoItem widgets exactly as they were)
   Widget _buildInfoCard({required String title, required List<Widget> children}) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16.0),
-      decoration: BoxDecoration(
-        color: const Color(0xFF2A2A2A),
-        borderRadius: BorderRadius.circular(10.0),
-      ),
+      decoration: BoxDecoration(color: const Color(0xFF2A2A2A), borderRadius: BorderRadius.circular(10.0)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
-          ),
+          Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white)),
           const Divider(color: Colors.white24, height: 20),
           ...children,
         ],
@@ -145,12 +186,7 @@ class _ProfilePageState extends State<ProfilePage> {
         children: [
           Icon(icon, color: Colors.white70, size: 20),
           const SizedBox(width: 16),
-          Expanded(
-            child: Text(
-              text,
-              style: const TextStyle(fontSize: 16, color: Colors.white),
-            ),
-          ),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 16, color: Colors.white))),
         ],
       ),
     );
