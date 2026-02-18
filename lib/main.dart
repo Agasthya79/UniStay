@@ -1,26 +1,38 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart'; //
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:student_accommodation/LandingPage.dart';
 import 'package:student_accommodation/LoginPage.dart';
 
 Future<void> main() async {
-  // 1. Ensure Flutter bindings are ready
   WidgetsFlutterBinding.ensureInitialized();
 
-  // 2. LOAD YOUR .ENV FILE FIRST
-  await dotenv.load(fileName: ".env");
+  // 1. Check if we are using production/web keys
+  bool isWebProduction = const String.fromEnvironment('SUPABASE_URL').isNotEmpty;
 
-  // 3. Initialize Supabase using the loaded keys
+  // 2. Load .env only for local development
+  // We use a try-catch to prevent a 404 crash on GitHub Pages
+  if (!isWebProduction) {
+    try {
+      await dotenv.load(fileName: ".env");
+    } catch (e) {
+      debugPrint("Warning: .env file not found, using Environment variables.");
+    }
+  }
+
+  // 3. Initialize Supabase
   await Supabase.initialize(
-    url: dotenv.env['SUPABASE_URL']!,
-    anonKey: dotenv.env['SUPABASE_ANON_KEY']!,
+    url: isWebProduction
+        ? const String.fromEnvironment('SUPABASE_URL')
+        : dotenv.env['SUPABASE_URL']!,
+    anonKey: isWebProduction
+        ? const String.fromEnvironment('SUPABASE_ANON_KEY')
+        : dotenv.env['SUPABASE_ANON_KEY']!,
   );
 
   runApp(const MyApp());
 }
 
-// Global variable to access Supabase anywhere in your app
 final supabase = Supabase.instance.client;
 
 class MyApp extends StatelessWidget {
@@ -35,7 +47,6 @@ class MyApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
         useMaterial3: true,
       ),
-      // Auth Check: If session exists, go to LandingPage
       home: supabase.auth.currentSession != null
           ? const LandingPage()
           : const LoginPage(),
